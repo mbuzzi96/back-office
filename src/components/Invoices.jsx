@@ -18,6 +18,7 @@ export default function Invoices({ invoices, clients, entries, tasks, firmInfo, 
   const [firmModal, setFirmModal] = useState(false);
   const [filterClient, setFilterClient] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   const clientMap = {};
   clients.forEach((c) => (clientMap[c.id] = c));
@@ -32,19 +33,29 @@ export default function Invoices({ invoices, clients, entries, tasks, firmInfo, 
   }
 
   async function save(form) {
-    const original = modal !== "new" ? modal : null;
-    await syncLinkedEntries(original?.linked_entry_ids || [], form.linked_entry_ids || []);
-    if (form.id) await db.invoices.update(form.id, form);
-    else await db.invoices.insert(form);
-    setModal(null);
-    reload();
+    setSaveError("");
+    try {
+      const original = modal !== "new" ? modal : null;
+      await syncLinkedEntries(original?.linked_entry_ids || [], form.linked_entry_ids || []);
+      if (form.id) await db.invoices.update(form.id, form);
+      else await db.invoices.insert(form);
+      setModal(null);
+      reload();
+    } catch (err) {
+      setSaveError(err.message || "Something went wrong saving this invoice.");
+    }
   }
   async function remove(id) {
-    const inv = invoices.find((i) => i.id === id);
-    await syncLinkedEntries(inv?.linked_entry_ids || [], []);
-    await db.invoices.remove(id);
-    setModal(null);
-    reload();
+    setSaveError("");
+    try {
+      const inv = invoices.find((i) => i.id === id);
+      await syncLinkedEntries(inv?.linked_entry_ids || [], []);
+      await db.invoices.remove(id);
+      setModal(null);
+      reload();
+    } catch (err) {
+      setSaveError(err.message || "Something went wrong deleting this invoice.");
+    }
   }
   async function setStatus(inv, status) {
     const patch = status === "Paid" ? { status, paid_date: inv.paid_date || todayISO() } : { status };
@@ -150,16 +161,16 @@ export default function Invoices({ invoices, clients, entries, tasks, firmInfo, 
       )}
 
       {modal && (
-        <InvoiceModal invoice={modal === "new" ? null : modal} clients={clients} entries={entries} tasks={tasks} nextNumber={nextInvoiceNumber(invoices)} onSave={save} onDelete={remove} onClose={() => setModal(null)} />
+        <InvoiceModal invoice={modal === "new" ? null : modal} clients={clients} entries={entries} tasks={tasks} nextNumber={nextInvoiceNumber(invoices)} onSave={save} onDelete={remove} onClose={() => setModal(null)} error={saveError} />
       )}
       {firmModal && <FirmInfoModal firmInfo={firmInfo} onClose={() => setFirmModal(false)} onSaved={reload} />}
     </div>
   );
 }
 
-function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, onDelete, onClose }) {
+function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, onDelete, onClose, error }) {
   const [form, setForm] = useState(
-    invoice || { client_id: clients[0]?.id || "", number: nextNumber, date: todayISO(), due_date: "", line_items: [], linked_entry_ids: [], notes: "Payment due upon receipt. Thank you for your business.", status: "Draft", paid_date: "" }
+    invoice || { client_id: clients[0]?.id || "", number: nextNumber, date: todayISO(), due_date: "", line_items: [], linked_entry_ids: [], notes: "Thank you for your business. Payment is due within 30 days of the invoice date. Please contact our office with any questions regarding this invoice.", status: "Draft", paid_date: "" }
   );
   const linkedEntryIds = form.linked_entry_ids || [];
 
@@ -254,6 +265,8 @@ function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, on
 
         <div style={{ textAlign: "right", fontFamily: "var(--font-mono)", fontSize: 15, fontWeight: 700, color: "var(--ledger-dark)" }}>Total: {money(total)}</div>
 
+        {error && <div style={{ color: "var(--rust)", fontSize: 12.5, background: "#fcefea", border: "1px solid var(--rust)", borderRadius: 5, padding: "8px 10px" }}>{error}</div>}
+
         <Field label="Notes / payment instructions">
           <textarea className="input" style={{ minHeight: 60 }} value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </Field>
@@ -302,15 +315,17 @@ function InvoicePrintView({ invoice, client, firmInfo, onClose }) {
       <div className="invoice-print-area" style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 6, padding: 40, maxWidth: 700, margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "3px double var(--ledger-dark)", paddingBottom: 18, marginBottom: 24 }}>
           <div>
-            <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo?.name || "Your Firm"}</div>
-            {firmInfo?.address_line1 && <div style={{ fontSize: 12.5, color: "#5a7086", marginTop: 4 }}>{firmInfo.address_line1}</div>}
-            {firmInfo?.address_line2 && <div style={{ fontSize: 12.5, color: "#5a7086" }}>{firmInfo.address_line2}</div>}
-            <div style={{ fontSize: 12.5, color: "#5a7086", marginTop: 4 }}>{[firmInfo?.phone, firmInfo?.email, firmInfo?.website].filter(Boolean).join(" · ")}</div>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo?.name || "Your Firm"}</div>
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, color: "var(--ledger)", letterSpacing: 1 }}>INVOICE</div>
             <div className="mono" style={{ fontSize: 13, color: "#3d5a78", marginTop: 6 }}>{invoice.number}</div>
           </div>
+        </div>
+        <div style={{ textAlign: "center", marginTop: -8, marginBottom: 24, paddingBottom: 12, borderBottom: "1px solid var(--line)" }}>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 13, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo?.name || "Your Firm"}</div>
+          <div style={{ fontSize: 10.5, color: "#5a7086", marginTop: 2 }}>{[firmInfo?.address_line1, firmInfo?.address_line2].filter(Boolean).join(", ")}</div>
+          <div style={{ fontSize: 10.5, color: "#5a7086" }}>{[firmInfo?.phone, firmInfo?.email, firmInfo?.website].filter(Boolean).join(" · ")}</div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
           <div>
@@ -354,7 +369,7 @@ function InvoicePrintView({ invoice, client, firmInfo, onClose }) {
             <div className="mono" style={{ fontWeight: 700, fontSize: 16 }}>{money(total)}</div>
           </div>
         </div>
-        {invoice.notes && <div style={{ fontSize: 12.5, color: "#5a7086", borderTop: "1px solid var(--line)", paddingTop: 14 }}>{invoice.notes}</div>}
+        {invoice.notes && <div style={{ fontSize: 12.5, color: "#5a7086", borderTop: "1px solid var(--line)", paddingTop: 14, textAlign: "center" }}>{invoice.notes}</div>}
       </div>
     </div>
   );
