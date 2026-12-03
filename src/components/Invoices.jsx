@@ -168,9 +168,16 @@ export default function Invoices({ invoices, clients, entries, tasks, firmInfo, 
   );
 }
 
+function addDays(iso, n) {
+  if (!iso) return "";
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, onDelete, onClose, error }) {
   const [form, setForm] = useState(
-    invoice || { client_id: clients[0]?.id || "", number: nextNumber, date: todayISO(), due_date: "", line_items: [], linked_entry_ids: [], notes: "Thank you for your business. Payment is due within 30 days of the invoice date. Please contact our office with any questions regarding this invoice.", status: "Draft", paid_date: "" }
+    invoice || { client_id: clients[0]?.id || "", number: nextNumber, date: todayISO(), due_date: addDays(todayISO(), 10), line_items: [], linked_entry_ids: [], notes: "Thank you for your business. Payment is due within 10 days of the invoice date. Please contact our office with any questions regarding this invoice.", status: "Draft", paid_date: "" }
   );
   const linkedEntryIds = form.linked_entry_ids || [];
 
@@ -218,7 +225,7 @@ function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, on
           <Field label="Invoice #"><input className="input" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} /></Field>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          <Field label="Invoice date"><input type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
+          <Field label="Invoice date"><input type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, due_date: addDays(e.target.value, 10) })} /></Field>
           <Field label="Due date"><input type="date" className="input" value={form.due_date || ""} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></Field>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
@@ -281,7 +288,7 @@ function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, on
 }
 
 function FirmInfoModal({ firmInfo, onClose, onSaved }) {
-  const [form, setForm] = useState(firmInfo || { name: "", address_line1: "", address_line2: "", phone: "", email: "", website: "" });
+  const [form, setForm] = useState(firmInfo || { name: "", address_line1: "", address_line2: "", phone: "", email: "", website: "", sub_name: "", sub_line1: "", sub_line2: "" });
   async function save() {
     await db.firmInfo.update(form);
     onSaved();
@@ -298,6 +305,10 @@ function FirmInfoModal({ firmInfo, onClose, onSaved }) {
           <Field label="Email"><input className="input" value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
         </div>
         <Field label="Website"><input className="input" value={form.website || ""} onChange={(e) => setForm({ ...form, website: e.target.value })} /></Field>
+        <div style={{ borderTop: "1px solid var(--line)", paddingTop: 12, fontSize: 12, color: "#5a7086" }}>Second (smaller) letterhead, printed below the main one. Leave blank to hide it.</div>
+        <Field label="Second letterhead name"><input className="input" value={form.sub_name || ""} onChange={(e) => setForm({ ...form, sub_name: e.target.value })} /></Field>
+        <Field label="Line 1"><input className="input" value={form.sub_line1 || ""} onChange={(e) => setForm({ ...form, sub_line1: e.target.value })} /></Field>
+        <Field label="Line 2"><input className="input" value={form.sub_line2 || ""} onChange={(e) => setForm({ ...form, sub_line2: e.target.value })} /></Field>
         <div style={{ display: "flex", justifyContent: "flex-end" }}><Button onClick={save}>Save</Button></div>
       </div>
     </Modal>
@@ -315,18 +326,23 @@ function InvoicePrintView({ invoice, client, firmInfo, onClose }) {
       <div className="invoice-print-area" style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 6, padding: 40, maxWidth: 700, margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "3px double var(--ledger-dark)", paddingBottom: 18, marginBottom: 24 }}>
           <div>
-            <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo?.name || "Your Firm"}</div>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo?.name || "Your Firm"}</div>
+            {firmInfo?.address_line1 && <div style={{ fontSize: 12.5, color: "#5a7086", marginTop: 4 }}>{firmInfo.address_line1}</div>}
+            {firmInfo?.address_line2 && <div style={{ fontSize: 12.5, color: "#5a7086" }}>{firmInfo.address_line2}</div>}
+            <div style={{ fontSize: 12.5, color: "#5a7086", marginTop: 4 }}>{[firmInfo?.phone, firmInfo?.email, firmInfo?.website].filter(Boolean).join(" · ")}</div>
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, color: "var(--ledger)", letterSpacing: 1 }}>INVOICE</div>
             <div className="mono" style={{ fontSize: 13, color: "#3d5a78", marginTop: 6 }}>{invoice.number}</div>
           </div>
         </div>
-        <div style={{ textAlign: "center", marginTop: -8, marginBottom: 24, paddingBottom: 12, borderBottom: "1px solid var(--line)" }}>
-          <div style={{ fontFamily: "var(--font-display)", fontSize: 13, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo?.name || "Your Firm"}</div>
-          <div style={{ fontSize: 10.5, color: "#5a7086", marginTop: 2 }}>{[firmInfo?.address_line1, firmInfo?.address_line2].filter(Boolean).join(", ")}</div>
-          <div style={{ fontSize: 10.5, color: "#5a7086" }}>{[firmInfo?.phone, firmInfo?.email, firmInfo?.website].filter(Boolean).join(" · ")}</div>
-        </div>
+        {(firmInfo?.sub_name || firmInfo?.sub_line1 || firmInfo?.sub_line2) && (
+          <div style={{ textAlign: "center", marginTop: -8, marginBottom: 24, paddingBottom: 12, borderBottom: "1px solid var(--line)" }}>
+            {firmInfo.sub_name && <div style={{ fontFamily: "var(--font-display)", fontSize: 13, fontWeight: 700, color: "var(--ledger-dark)" }}>{firmInfo.sub_name}</div>}
+            {firmInfo.sub_line1 && <div style={{ fontSize: 10.5, color: "#5a7086", marginTop: 2 }}>{firmInfo.sub_line1}</div>}
+            {firmInfo.sub_line2 && <div style={{ fontSize: 10.5, color: "#5a7086" }}>{firmInfo.sub_line2}</div>}
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
           <div>
             <div style={{ fontSize: 11, textTransform: "uppercase", color: "#8a8368", marginBottom: 4 }}>Bill to</div>
@@ -337,7 +353,7 @@ function InvoicePrintView({ invoice, client, firmInfo, onClose }) {
             <div style={{ color: "#8a8368" }}>Invoice date</div>
             <div className="mono" style={{ marginBottom: 8 }}>{fmtDate(invoice.date)}</div>
             <div style={{ color: "#8a8368" }}>Due date</div>
-            <div className="mono">{fmtDate(invoice.due_date)}</div>
+            <div className="mono">{fmtDate(invoice.due_date || addDays(invoice.date, 10))}</div>
           </div>
         </div>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, marginBottom: 20 }}>
