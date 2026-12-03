@@ -289,10 +289,17 @@ function InvoiceModal({ invoice, clients, entries, tasks, nextNumber, onSave, on
 
 function FirmInfoModal({ firmInfo, onClose, onSaved }) {
   const [form, setForm] = useState(firmInfo || { name: "", address_line1: "", address_line2: "", phone: "", email: "", website: "", sub_name: "", sub_line1: "", sub_line2: "" });
+  const [err, setErr] = useState("");
   async function save() {
-    await db.firmInfo.update(form);
-    onSaved();
-    onClose();
+    try {
+      setErr("");
+      const { id, ...patch } = form;
+      await db.firmInfo.update(patch);
+      onSaved();
+      onClose();
+    } catch (e) {
+      setErr(e.message || "Could not save");
+    }
   }
   return (
     <Modal title="Letterhead details" onClose={onClose}>
@@ -309,6 +316,7 @@ function FirmInfoModal({ firmInfo, onClose, onSaved }) {
         <Field label="Second letterhead name"><input className="input" value={form.sub_name || ""} onChange={(e) => setForm({ ...form, sub_name: e.target.value })} /></Field>
         <Field label="Line 1"><input className="input" value={form.sub_line1 || ""} onChange={(e) => setForm({ ...form, sub_line1: e.target.value })} /></Field>
         <Field label="Line 2"><input className="input" value={form.sub_line2 || ""} onChange={(e) => setForm({ ...form, sub_line2: e.target.value })} /></Field>
+        {err && <div style={{ background: "#fdecea", color: "#a12622", border: "1px solid #f3b7b3", borderRadius: 6, padding: "8px 10px", fontSize: 12.5 }}>Could not save: {err}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end" }}><Button onClick={save}>Save</Button></div>
       </div>
     </Modal>
